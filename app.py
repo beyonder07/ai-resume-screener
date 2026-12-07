@@ -4,7 +4,7 @@ import time
 import textwrap
 from collections import Counter
 import os
-from evaluator import extract_text_from_pdf, evaluate_resume, evaluate_resumes_batch, ResumeEvaluation, GROQ_MODEL
+from evaluator import extract_text_from_pdf, evaluate_resume, evaluate_resumes_batch, ResumeEvaluation, GEMINI_MODEL, _get_api_key
 
 # ── Page Config ──────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -15,9 +15,9 @@ st.set_page_config(
 )
 
 # ── Deployment Debug Info ───────────────────────────────────────────────────
-api_key_present = bool(os.getenv("GROQ_API_KEY"))
-st.sidebar.caption(f"GROQ_API_KEY: {'present' if api_key_present else 'missing'}")
-st.sidebar.caption(f"Model: {GROQ_MODEL}")
+api_key_present = bool(_get_api_key())
+st.sidebar.caption(f"GEMINI_API_KEY: {'present' if api_key_present else 'missing'}")
+st.sidebar.caption(f"Model: {GEMINI_MODEL}")
 
 # ── Premium CSS ───────────────────────────────────────────────────────────────
 st.markdown("""

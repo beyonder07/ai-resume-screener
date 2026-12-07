@@ -11,14 +11,27 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-api_key = os.getenv("GROQ_API_KEY")
+def _get_api_key() -> Optional[str]:
+    key = os.getenv("GEMINI_API_KEY")
+    if key:
+        return key
+    try:
+        import streamlit as st
+        if "GEMINI_API_KEY" in st.secrets:
+            return st.secrets["GEMINI_API_KEY"]
+    except Exception:
+        pass
+    return None
+
+api_key = _get_api_key()
 
 # ── Constants ─────────────────────────────────────────────────────────────────
-THROTTLE_DELAY = 1.0        # seconds between batch API calls
-MAX_RETRIES    = 3          # max retry attempts on 429
-MAX_BATCH_SIZE = 10         # max resumes per single API call (assessment scale)
-GROQ_MODEL     = "llama-3.3-70b-versatile"
-PROMPT_VERSION = "v3"
+THROTTLE_DELAY  = 1.0        # seconds between batch API calls
+MAX_RETRIES     = 3          # max retry attempts on 429
+MAX_BATCH_SIZE  = 10         # max resumes per single API call (assessment scale)
+GEMINI_MODEL    = "gemini-2.5-flash"
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+PROMPT_VERSION  = "v4"
 
 import sqlite3
 
@@ -330,7 +343,7 @@ Return ONLY the JSON object with the "evaluations" array."""
     for attempt in range(1, MAX_RETRIES + 1):
         try:
             response = client.chat.completions.create(
-                model=GROQ_MODEL,
+                model=GEMINI_MODEL,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user",   "content": user_prompt},
@@ -419,10 +432,11 @@ def evaluate_resumes_batch(
 
     Returns list of result dicts (same length as `resumes`, in order).
     """
-    if not api_key:
-        raise ValueError("Missing GROQ_API_KEY in .env file.")
+    current_api_key = _get_api_key()
+    if not current_api_key:
+        raise ValueError("Missing GEMINI_API_KEY in .env file or Streamlit secrets.")
 
-    client = OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
+    client = OpenAI(api_key=current_api_key, base_url=GEMINI_BASE_URL)
 
     # ── Step 1 & 2: Extract + preprocess all resumes ──────────────────────────
     if status_callback:
@@ -564,8 +578,9 @@ def evaluate_resumes_batch(
 # ── Legacy single-resume wrapper (keeps backward compat) ─────────────────────
 def evaluate_resume(job_description: str, resume_text: str, status_callback=None) -> ResumeEvaluation:
     """Single-resume wrapper — used only when called individually."""
-    if not api_key:
-        raise ValueError("Missing GROQ_API_KEY in .env file.")
+    current_api_key = _get_api_key()
+    if not current_api_key:
+        raise ValueError("Missing GEMINI_API_KEY in .env file or Streamlit secrets.")
 
     key = _make_cache_key(job_description, resume_text)
     cached_eval = _get_cached_evaluation(key)
@@ -578,7 +593,7 @@ def evaluate_resume(job_description: str, resume_text: str, status_callback=None
         filtered.extracted_text = resume_text
         return filtered
 
-    client = OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
+    client = OpenAI(api_key=current_api_key, base_url=GEMINI_BASE_URL)
     try:
         data = _batch_api_call(client, job_description, [(1, "resume", resume_text)])
         ev_dict = data.get("evaluations", [{}])[0]
